@@ -1,5 +1,9 @@
 # RAAHI — Voice-First Delivery Incident Co-Pilot (Round 2 Prototype)
 
+- **Live Prototype:** https://raahi-round2.vercel.app/
+- **YouTube Demo:** https://youtu.be/Y3wB9vDLKK4
+- **GitHub Repository:** https://github.com/Lokeshkuma31/raahi-round2
+
 RAAHI lets a delivery rider who is safely stopped describe a delivery problem in natural speech (Hindi/Hinglish or English), then turns it into a reviewable **Delivery Exception Receipt** with a timestamp, optional location evidence, and a ready-to-share support message.
 
 > **Prototype Boundary:** RAAHI saves local demo tickets (`RAAHI-0001`, etc.) only. It is **not** connected to Swiggy, Zomato, Blinkit, Zepto, Rapido, or any live delivery platform.
