@@ -122,26 +122,30 @@ export function App() {
     let latestHeard = '';
     setIsConfirmListening(true);
 
-    const handle = startSpeechCapture(language, {
-      onInterim: (text) => {
-        latestHeard = text;
+    const handle = startSpeechCapture(
+      language,
+      {
+        onInterim: (text) => {
+          latestHeard = text;
+        },
+        onFinal: (text) => {
+          latestHeard = text;
+        },
+        onError: () => {
+          setIsConfirmListening(false);
+        },
+        onEnd: () => {
+          setIsConfirmListening(false);
+          if (!latestHeard) return;
+          if (isAffirmativeSave(latestHeard)) {
+            void saveReceiptToServer(draftReceipt);
+          } else if (isNegativeCancel(latestHeard)) {
+            handleReset();
+          }
+        },
       },
-      onFinal: (text) => {
-        latestHeard = text;
-      },
-      onError: () => {
-        setIsConfirmListening(false);
-      },
-      onEnd: () => {
-        setIsConfirmListening(false);
-        if (!latestHeard) return;
-        if (isAffirmativeSave(latestHeard)) {
-          void saveReceiptToServer(draftReceipt);
-        } else if (isNegativeCancel(latestHeard)) {
-          handleReset();
-        }
-      },
-    });
+      { silenceFinalizeMs: 1600, initialWaitMs: 12000 }
+    );
 
     if (handle) {
       captureRef.current = handle;
@@ -195,33 +199,37 @@ export function App() {
     let latestHeard = '';
     setIsClarificationListening(true);
 
-    const handle = startSpeechCapture(language, {
-      onInterim: (text) => {
-        latestHeard = text;
-      },
-      onFinal: (text) => {
-        latestHeard = text;
-      },
-      onError: (_code, message) => {
-        setIsClarificationListening(false);
-        setErrorMsg(`${message} You can tap one of the large buttons below.`);
-      },
-      onEnd: () => {
-        setIsClarificationListening(false);
-        if (!currentParsed.clarification) return;
-        const matched = matchClarificationVoiceReply(
-          currentParsed.clarification,
-          latestHeard
-        );
-        if (matched) {
-          applyClarificationAnswer(currentParsed, matched);
-        } else if (latestHeard) {
-          setErrorMsg(
-            `Heard "${latestHeard}" — please tap one of the large buttons below or try voice again.`
+    const handle = startSpeechCapture(
+      language,
+      {
+        onInterim: (text) => {
+          latestHeard = text;
+        },
+        onFinal: (text) => {
+          latestHeard = text;
+        },
+        onError: (_code, message) => {
+          setIsClarificationListening(false);
+          setErrorMsg(`${message} You can tap one of the large buttons below.`);
+        },
+        onEnd: () => {
+          setIsClarificationListening(false);
+          if (!currentParsed.clarification) return;
+          const matched = matchClarificationVoiceReply(
+            currentParsed.clarification,
+            latestHeard
           );
-        }
+          if (matched) {
+            applyClarificationAnswer(currentParsed, matched);
+          } else if (latestHeard) {
+            setErrorMsg(
+              `Heard "${latestHeard}" — please tap one of the large buttons below or try voice again.`
+            );
+          }
+        },
       },
-    });
+      { silenceFinalizeMs: 1600, initialWaitMs: 12000 }
+    );
 
     if (handle) {
       captureRef.current = handle;
@@ -266,29 +274,33 @@ export function App() {
     let latestTranscript = '';
 
     const beginCapture = () => {
-      const handle = startSpeechCapture(language, {
-        onInterim: (text) => {
-          latestTranscript = text;
-          setTranscript(text);
+      const handle = startSpeechCapture(
+        language,
+        {
+          onInterim: (text) => {
+            latestTranscript = text;
+            setTranscript(text);
+          },
+          onFinal: (text) => {
+            latestTranscript = text;
+            setTranscript(text);
+          },
+          onError: (_code, message) => {
+            setErrorMsg(message);
+            setFlowState('review_transcript');
+          },
+          onEnd: () => {
+            if (latestTranscript.trim().length > 0) {
+              analyzeTranscript(latestTranscript);
+            } else {
+              setFlowState((prev) =>
+                prev === 'listening' ? 'review_transcript' : prev
+              );
+            }
+          },
         },
-        onFinal: (text) => {
-          latestTranscript = text;
-          setTranscript(text);
-        },
-        onError: (_code, message) => {
-          setErrorMsg(message);
-          setFlowState('review_transcript');
-        },
-        onEnd: () => {
-          if (latestTranscript.trim().length > 0) {
-            analyzeTranscript(latestTranscript);
-          } else {
-            setFlowState((prev) =>
-              prev === 'listening' ? 'review_transcript' : prev
-            );
-          }
-        },
-      });
+        { silenceFinalizeMs: 2600, initialWaitMs: 15000 }
+      );
 
       if (handle) {
         captureRef.current = handle;

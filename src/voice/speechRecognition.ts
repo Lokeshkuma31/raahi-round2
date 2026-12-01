@@ -16,6 +16,13 @@ export interface SpeechCallbacks {
   onEnd: () => void;
 }
 
+export interface SpeechCaptureOptions {
+  /** Wait this long after the last spoken word before auto-finishing (ms). */
+  silenceFinalizeMs?: number;
+  /** Maximum time to wait if the driver hasn't started speaking yet (ms). */
+  initialWaitMs?: number;
+}
+
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
 }
@@ -74,7 +81,7 @@ function mapSpeechError(error: string): { code: SpeechErrorCode; message: string
       return {
         code: 'no-speech',
         message:
-          'Awaaz clear nahi aayi. Please repeat after stopping in a quieter place, or type/edit the transcript.',
+          'Awaaz clear nahi aayi. Please repeat after stopping in a quieter place, or tap a button / edit the transcript.',
       };
     case 'audio-capture':
       return {
@@ -97,14 +104,15 @@ function mapSpeechError(error: string): { code: SpeechErrorCode; message: string
       return {
         code: 'unknown',
         message:
-          'Could not capture voice clearly. Please stop safely, retry a shorter phrase, or edit the transcript.',
+          'Could not capture voice clearly. Please stop safely, retry a shorter phrase, or use the buttons.',
       };
   }
 }
 
 export function startSpeechCapture(
   language: AppLanguage,
-  callbacks: SpeechCallbacks
+  callbacks: SpeechCallbacks,
+  options: SpeechCaptureOptions = {}
 ): { stop: () => void; abort: () => void } | null {
   const RecognitionCtor = getSpeechRecognitionConstructor();
   if (!RecognitionCtor) {
@@ -115,12 +123,61 @@ export function startSpeechCapture(
     return null;
   }
 
+  const silenceFinalizeMs = options.silenceFinalizeMs ?? 2400;
+  const initialWaitMs = options.initialWaitMs ?? 12000;
+
   const recognition = new RecognitionCtor();
   recognition.lang = language;
-  recognition.continuous = false;
+  // Keep continuous=true so natural pauses between phrases don't cut off the driver
+  recognition.continuous = true;
   recognition.interimResults = true;
 
   let finalTranscript = '';
+  let latestCombined = '';
+  let manuallyStopped = false;
+  let silenceTimer: number | null = null;
+  let initialTimer: number | null = null;
+
+  const clearTimers = () => {
+    if (silenceTimer !== null) {
+      window.clearTimeout(silenceTimer);
+      silenceTimer = null;
+    }
+    if (initialTimer !== null) {
+      window.clearTimeout(initialTimer);
+      initialTimer = null;
+    }
+  };
+
+  const resetSilenceTimer = () => {
+    if (initialTimer !== null) {
+      window.clearTimeout(initialTimer);
+      initialTimer = null;
+    }
+    if (silenceTimer !== null) {
+      window.clearTimeout(silenceTimer);
+    }
+    silenceTimer = window.setTimeout(() => {
+      manuallyStopped = true;
+      try {
+        recognition.stop();
+      } catch {
+        // Ignore
+      }
+    }, silenceFinalizeMs);
+  };
+
+  // Give the driver up to initialWaitMs to start speaking
+  initialTimer = window.setTimeout(() => {
+    if (!latestCombined.trim()) {
+      manuallyStopped = true;
+      try {
+        recognition.stop();
+      } catch {
+        // Ignore
+      }
+    }
+  }, initialWaitMs);
 
   recognition.onresult = (event: SpeechRecognitionEventLike) => {
     let interim = '';
@@ -133,28 +190,40 @@ export function startSpeechCapture(
         interim += text;
       }
     }
-    if (interim) {
-      callbacks.onInterim(
-        finalTranscript ? `${finalTranscript} ${interim}`.trim() : interim.trim()
-      );
-    }
-    if (finalTranscript) {
-      callbacks.onFinal(finalTranscript.trim());
+    latestCombined = interim
+      ? `${finalTranscript} ${interim}`.trim()
+      : finalTranscript.trim();
+
+    if (latestCombined) {
+      callbacks.onInterim(latestCombined);
+      if (finalTranscript) {
+        callbacks.onFinal(finalTranscript.trim());
+      }
+      resetSilenceTimer();
     }
   };
 
   recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+    clearTimers();
+    if (event.error === 'aborted' && manuallyStopped) {
+      return;
+    }
     const mapped = mapSpeechError(event.error);
     callbacks.onError(mapped.code, mapped.message);
   };
 
   recognition.onend = () => {
+    clearTimers();
+    if (latestCombined.trim() && !finalTranscript.trim()) {
+      callbacks.onFinal(latestCombined.trim());
+    }
     callbacks.onEnd();
   };
 
   try {
     recognition.start();
   } catch {
+    clearTimers();
     callbacks.onError(
       'unknown',
       'Unable to start microphone. Please retry or use manual transcript entry.'
@@ -164,17 +233,21 @@ export function startSpeechCapture(
 
   return {
     stop: () => {
+      manuallyStopped = true;
+      clearTimers();
       try {
         recognition.stop();
       } catch {
-        // Ignore stop errors if already ended
+        // Ignore
       }
     },
     abort: () => {
+      manuallyStopped = true;
+      clearTimers();
       try {
         recognition.abort();
       } catch {
-        // Ignore abort errors if already ended
+        // Ignore
       }
     },
   };
