@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseIncidentTranscript } from '../src/logic/intentParser';
+import {
+  matchClarificationVoiceReply,
+  parseIncidentTranscript,
+} from '../src/logic/intentParser';
 
 describe('parseIncidentTranscript', () => {
   it('detects ACCESS_DENIED + CUSTOMER_UNREACHABLE and requests call attempts', () => {
@@ -50,5 +53,26 @@ describe('parseIncidentTranscript', () => {
 
     const pickup = parseIncidentTranscript('Store ne order ready nahi kiya');
     expect(pickup.category).toBe('PICKUP_DELAY');
+  });
+
+  it('matches spoken clarification replies for call attempts, gate, and category', () => {
+    expect(
+      matchClarificationVoiceReply(
+        { field: 'callAttempts', question: 'Kitni baar?', options: [] },
+        'Teen baar'
+      )
+    ).toBe('3');
+    expect(
+      matchClarificationVoiceReply(
+        { field: 'gateOrBlock', question: 'Which gate?', options: [] },
+        'Gate B'
+      )
+    ).toBe('Gate B');
+    expect(
+      matchClarificationVoiceReply(
+        { field: 'categoryChoice', question: 'Which issue?', options: [] },
+        'Entry issue at gate'
+      )
+    ).toBe('ACCESS_DENIED');
   });
 });

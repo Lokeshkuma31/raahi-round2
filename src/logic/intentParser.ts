@@ -213,3 +213,55 @@ export function parseIncidentTranscript(rawTranscript: string): ParsedIncident {
     clarification,
   };
 }
+
+export function matchClarificationVoiceReply(
+  clarification: ClarificationPrompt,
+  spokenText: string
+): string | null {
+  const norm = spokenText.toLowerCase().trim();
+  if (!norm) return null;
+
+  if (clarification.field === 'callAttempts') {
+    const digitMatch = norm.match(/\b(\d+)\b/);
+    if (digitMatch) {
+      const n = Number.parseInt(digitMatch[1], 10);
+      if (n >= 1 && n <= 50) return String(n);
+    }
+    for (const [word, num] of Object.entries(WORD_NUMBERS)) {
+      if (new RegExp(`\\b${word}\\b`, 'i').test(norm)) {
+        return String(num);
+      }
+    }
+    return null;
+  }
+
+  if (clarification.field === 'gateOrBlock') {
+    const gate = extractGateOrBlock(spokenText);
+    if (gate) return gate;
+    if (norm.includes('main')) return 'Main Gate';
+    return null;
+  }
+
+  if (clarification.field === 'categoryChoice') {
+    if (
+      norm.includes('entry') ||
+      norm.includes('gate') ||
+      norm.includes('access') ||
+      norm.includes('guard') ||
+      norm.includes('andar')
+    ) {
+      return 'ACCESS_DENIED';
+    }
+    if (
+      norm.includes('customer') ||
+      norm.includes('phone') ||
+      norm.includes('call') ||
+      norm.includes('reachable') ||
+      norm.includes('answer')
+    ) {
+      return 'CUSTOMER_UNREACHABLE';
+    }
+  }
+
+  return null;
+}
