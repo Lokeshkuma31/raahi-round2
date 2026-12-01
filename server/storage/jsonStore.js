@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DEFAULT_DATA_DIR = process.env.DATA_DIR || '/app/data';
+const DEFAULT_DATA_DIR =
+  process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/raahi-data' : '/app/data');
 const DATA_FILE = path.join(DEFAULT_DATA_DIR, 'exceptions.json');
 
 function ensureStore() {
